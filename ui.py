@@ -1,0 +1,149 @@
+# qt_client_ui.py
+import sys, socket, threading
+from PyQt5 import QtWidgets, QtCore
+#from PyQt5.QtWidgets import QApplication, QWidget, QLineEdit, QVBoxLayou
+import configIP
+from tcp_socket_client import TCPClient
+
+class ClientController(QtCore.QObject):
+    log = QtCore.pyqtSignal(str)
+    connected = QtCore.pyqtSignal(bool)
+    received = QtCore.pyqtSignal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.client: TCPClient | None = None
+        self._rx_th: threading.Thread | None = None
+        self._rx_stop = threading.Event()
+
+    def connect_to(self, ip: str, port: int):
+        self.client = TCPClient(ip, port)
+        ok = self.client.connect()
+        self.connected.emit(ok)
+        if not ok:
+            self.log.emit("[ERR] 연결 실패")
+            return
+        self.log.emit(f"[OK] 연결 성공: {ip}:{port}")
+
+        # 수신 스레드 시작 (blocking recv를 분리)
+        self._rx_stop.clear()
+        self._rx_th = threading.Thread(target=self._rx_loop, daemon=True)
+        self._rx_th.start()
+
+    def _rx_loop(self):
+        try:
+            sock = self.client.sock
+            if not sock:
+                return
+            sock.settimeout(0.2)  # 폴링 간격
+            buf = bytearray()
+            while not self._rx_stop.is_set():
+                try:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        self.log.emit("[INFO] 서버가 연결을 종료했습니다.")
+                        self.connected.emit(False)
+                        break
+                    buf += chunk
+                    # 라인 단위로 끊어서 내보내기
+                    while b"\r\n" in buf:
+                        line, _, rest = buf.partition(b"\r\n")
+                        buf = bytearray(rest)
+                        self.received.emit(line.decode(errors="replace"))
+                except socket.timeout:
+                    continue
+                except Exception as e:
+                    self.log.emit(f"[ERR] 수신 오류: {e}")
+                    break
+        finally:
+            self.disconnect()
+
+    @QtCore.pyqtSlot(str)
+    def send_line(self, text: str):
+        if not self.client or not self.client.sock:
+            self.log.emit("[WARN] 아직 연결되지 않음")
+            return
+        payload = (text.strip() + "\r\n").encode()
+        try:
+            self.client.sock.sendall(payload)
+            self.log.emit(f"[TX] {payload!r}")
+        except Exception as e:
+            self.log.emit(f"[ERR] 송신 오류: {e}")
+
+    def disconnect(self):
+        self._rx_stop.set()
+        if self.client:
+            self.client.close()
+            self.client = None
+        self.connected.emit(False)
+        self.log.emit("[INFO] 연결 해제")
+
+class MainWin(QtWidgets.QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("TCP/IP Communication")
+        self.ip = QtWidgets.QLineEdit(configIP.SERVER_IP)
+        self.port = QtWidgets.QSpinBox()
+        #self.port = QtWidgets.QLineEdit()
+        self.port.setRange(1, 65535)
+        #self.port.setValidator(1, 65535, self)
+        self.port.setValue(configIP.SERVER_PORT)
+        self.btn_conn = QtWidgets.QPushButton("Connect")
+        self.btn_disc = QtWidgets.QPushButton("Disconnect")
+        self.msg = QtWidgets.QLineEdit()
+        self.btn_send = QtWidgets.QPushButton("Send")
+        self.log = QtWidgets.QPlainTextEdit()
+        self.log.setReadOnly(True)
+
+        form = QtWidgets.QFormLayout()
+        form.addRow("IP", self.ip)
+        form.addRow("Port", self.port)
+
+        top = QtWidgets.QHBoxLayout()
+        top.addWidget(self.btn_conn)
+        top.addWidget(self.btn_disc)
+
+        bottom = QtWidgets.QHBoxLayout()
+        bottom.addWidget(self.msg)
+        bottom.addWidget(self.btn_send)
+
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.addLayout(form)
+        lay.addLayout(top)
+        lay.addWidget(self.log)
+        lay.addLayout(bottom)
+
+        self.ctrl = ClientController()
+        self.ctrl.log.connect(self._append)
+        self.ctrl.connected.connect(self._on_connected)
+        self.ctrl.received.connect(lambda s: self._append(f"[RX] {s!r}"))
+
+        self.btn_conn.clicked.connect(self._do_connect)
+        self.btn_disc.clicked.connect(self.ctrl.disconnect)
+        self.btn_send.clicked.connect(lambda: self.ctrl.send_line(self.msg.text()))
+        self.msg.returnPressed.connect(self.btn_send.click)
+
+    def _append(self, text: str):
+        self.log.appendPlainText(text)
+
+    def _on_connected(self, ok: bool):
+        self.btn_conn.setEnabled(not ok)
+        self.btn_disc.setEnabled(ok)
+        self.btn_send.setEnabled(ok)
+        self.msg.setEnabled(ok)
+
+    def _do_connect(self):
+        ip = self.ip.text().strip()
+        port = int(self.port.value())
+        configIP.update_config(IP=ip, PORT=port)
+        self.ctrl.connect_to(ip, port)
+
+def main():
+    app = QtWidgets.QApplication(sys.argv)
+    w = MainWin()
+    w.resize(850, 550)
+    w.show()
+    sys.exit(app.exec_())
+
+if __name__ == "__main__":
+    main()
