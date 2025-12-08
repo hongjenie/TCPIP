@@ -13,8 +13,7 @@ class FlowChartCanvas(QGraphicsView):
         self.temp_line = None
         self.drawing_line = False
         self.start_block = None
-        #self.connect_sucessed_flag = False
-
+        
         self.init_blocks()
 
     def init_blocks(self):
@@ -46,14 +45,6 @@ class FlowChartCanvas(QGraphicsView):
         else:
             super().mouseMoveEvent(event)
 
-    def disconnect(self):
-        if self.connected_line:
-            scene = self.scene()
-            if scene:
-                scene.removeItem(self.connected_line)
-            self.connected_line = None
-            self.setBrush(QBrush(Qt.white))
-
     def mouseReleaseEvent(self, event):
         if self.drawing_line:
             pos = self.mapToScene(event.pos())
@@ -69,7 +60,7 @@ class FlowChartCanvas(QGraphicsView):
                     
             # 2. 연결 성공
             if target_block:
-                if target_block.connected_line:
+                if target_block.connected_line is not None:
                     target_block.disconnect()                        
 
                 else:    
@@ -77,14 +68,15 @@ class FlowChartCanvas(QGraphicsView):
                     self.start_block.get_output_port(),
                     target_block.get_input_port()
                 )
-                    target_block.setConnected(True)
+                    target_block.setConnected(self.temp_line)
+                    self.temp_line = None
+                    #target_block.disconnect(True)
                     #self.setConnected(True)
 
-            # 3. 연결 실패
+            # 3. 연결 실패            
             else:
-                self.scene.removeItem(self.temp_line)
+                self.scene.removeItem(self.temp_line) 
                 #self.setConnected(False)
-                #print("연결 실패")
     
             # 4. 상태 초기화
             self.drawing_line = False
@@ -94,5 +86,3 @@ class FlowChartCanvas(QGraphicsView):
         else:
             super().mouseReleaseEvent(event)
     
-
-
