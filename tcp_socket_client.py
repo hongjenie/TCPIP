@@ -2,13 +2,28 @@
 import socket
 from ipaddress import ip_address
 from configIP import SERVER_IP, SERVER_PORT, update_config
-import configIP
+from ip_port_scan import scan_for_controllers 
 
 class TCPClient:
     def __init__(self, IP, PORT):
         self.IP = str(IP)
         self.PORT = int(PORT)
         self.sock: socket.socket | None = None
+
+#    def connect(self) -> bool:        
+#        if self.IP == "0.0.0.0":
+#            raise ValueError("0.0.0.0으로 접속불가")
+#        try:
+#            ip_address(self.IP)
+#            self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+#            print(f"[CLIENT] 접속 시도: {self.IP}:{self.PORT}")
+#            self.sock.connect((self.IP, self.PORT))
+#            print("[CLIENT] 서버 접속 성공")
+#            return True
+#        except Exception as e:
+#            print(f"[CLIENT][에러] 접속 실패: {e}")
+#            self.close()
+#            return False
 
     def connect(self) -> bool:        
         if self.IP == "0.0.0.0":
