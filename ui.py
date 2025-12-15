@@ -21,9 +21,9 @@ class ClientController(QtCore.QObject):
         ok = self.client.connect()
         self.connected.emit(ok)
         if not ok:
-            self.log.emit("[ERR] 연결 실패")
+            self.log.emit("[ERR] Connected Failed")
             return
-        self.log.emit(f"[OK] 연결 성공: {ip}:{port}")
+        self.log.emit(f"[OK] Connected Done. IP: {ip}, PORT: {port}")
 
         # 수신 스레드 시작 (blocking recv를 분리)
         self._rx_stop.clear()
@@ -41,7 +41,7 @@ class ClientController(QtCore.QObject):
                 try:
                     chunk = sock.recv(4096)
                     if not chunk:
-                        self.log.emit("[INFO] 서버가 연결을 종료했습니다.")
+                        self.log.emit("[INFO] Server disconnected")
                         self.connected.emit(False)
                         break
                     buf += chunk
@@ -53,7 +53,7 @@ class ClientController(QtCore.QObject):
                 except socket.timeout:
                     continue
                 except Exception as e:
-                    self.log.emit(f"[ERR] 수신 오류: {e}")
+                    self.log.emit(f"[ERR] Received Error: {e}")
                     break
         finally:
             self.disconnect()
@@ -61,14 +61,18 @@ class ClientController(QtCore.QObject):
     @QtCore.pyqtSlot(str)
     def send_line(self, text: str):
         if not self.client or not self.client.sock:
-            self.log.emit("[WARN] 아직 연결되지 않음")
+            self.log.emit("[WARN] Not connected yet")
             return
         payload = (text.strip() + "\r\n").encode()
+        
+        clean = text.strip()
+        payload = (clean + "\r\n").encode("utf-8")
+        
         try:
             self.client.sock.sendall(payload)
-            self.log.emit(f"[TX] {payload!r}")
+            self.log.emit(f"[TX] {clean}")
         except Exception as e:
-            self.log.emit(f"[ERR] 송신 오류: {e}")
+            self.log.emit(f"[ERR] Send Error: {e}")
 
     def disconnect(self):
         self._rx_stop.set()
@@ -76,7 +80,7 @@ class ClientController(QtCore.QObject):
             self.client.close()
             self.client = None
         self.connected.emit(False)
-        self.log.emit("[INFO] 연결 해제")
+        self.log.emit("[INFO] connected closed")
 
 class MainWin(QtWidgets.QWidget):
     def __init__(self):
@@ -116,7 +120,7 @@ class MainWin(QtWidgets.QWidget):
         self.ctrl = ClientController()
         self.ctrl.log.connect(self._append)
         self.ctrl.connected.connect(self._on_connected)
-        self.ctrl.received.connect(lambda s: self._append(f"[RX] {s!r}"))
+        self.ctrl.received.connect(lambda s: self._append(f"[RX] {s}"))
 
         self.btn_conn.clicked.connect(self._do_connect)
         self.btn_disc.clicked.connect(self.ctrl.disconnect)
