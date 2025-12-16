@@ -118,7 +118,6 @@ def detect_local_ip():
     finally:
         s.close()
 
-
 if __name__ == "__main__":
     try:
         print("=== TCP SOCKET SERVER ===")
