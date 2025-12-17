@@ -1,7 +1,8 @@
 # tcp_socket_server.py
 import socket
 from ipaddress import ip_address
-from configIP import SERVER_IP, SERVER_PORT, update_config
+#from configIP import SERVER_IP, SERVER_PORT, update_config
+from ip_port_scan import scan_for_controllers
 
 class TCPConnection:
     def __init__(self, IP, PORT):
@@ -118,17 +119,16 @@ def detect_local_ip():
     finally:
         s.close()
 
-
 if __name__ == "__main__":
     try:
         print("=== TCP SOCKET SERVER ===")
         local_ip = detect_local_ip()
-        ip_input = input(f"서버 바인드 IP 입력 (기본={local_ip}): ").strip() or local_ip
-        port_input = input(f"서버 포트 입력 (기본={SERVER_PORT}): ").strip() or SERVER_PORT
+        #ip_input = input(f"서버 바인드 IP 입력 (기본={local_ip}): ").strip() or local_ip
+        #port_input = input(f"서버 포트 입력 (기본={SERVER_PORT}): ").strip() or SERVER_PORT
 
-        update_config(IP=ip_input, PORT=port_input)
+        #update_config(IP=ip_input, PORT=port_input)#
 
-        server = TCPSocketServer(SERVER_IP, SERVER_PORT)
+        server = TCPSocketServer(scan_for_controllers.starget_ip, scan_for_controllers.SERVER_PORT)
         server.run_server()
 
     except Exception as e:
